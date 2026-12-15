@@ -1,0 +1,44 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and run setup tests
+        shell: powershell
+        run: ./build.ps1
+      - name: Install QZ Tray and verify two signed jobs through the Windows spooler
+        shell: powershell
+        run: ./windows-smoke.ps1
+      - name: Prepare the tested executable and SHA-256 checksum
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item -LiteralPath "$env:TEMP\YanCommercePrintSetup\YanCommercePrintSetup.exe" -Destination out
+          $file = 'YanCommercePrintSetup.exe'
+          $hash = (Get-FileHash "out\$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $file" | Set-Content -Encoding ASCII out\SHA256SUMS
+          Write-Host "Tested SHA-256 $hash"
+      - name: Save unsigned test build
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-unsigned
+          path: |
+            out/YanCommercePrintSetup.exe
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
